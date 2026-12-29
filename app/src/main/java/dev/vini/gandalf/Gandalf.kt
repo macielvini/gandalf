@@ -8,6 +8,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,6 +35,7 @@ import android.widget.SimpleAdapter
 import android.widget.TabHost
 import android.widget.TabWidget
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -51,7 +53,8 @@ fun pausedUntil(c: Context) = prefs(c).getLong("pausedUntil", 0)
 // A operadora pode entregar o mesmo número com ou sem +55; E.164 iguala os formatos.
 fun normalize(number: String) = PhoneNumberUtils.formatNumberToE164(number, "BR") ?: number
 
-fun display(number: String) = PhoneNumberUtils.formatNumber(number, "BR") ?: number
+fun display(number: String) =
+    if (number.isEmpty()) "Número oculto" else PhoneNumberUtils.formatNumber(number, "BR") ?: number
 
 fun allowed(c: Context): Set<String> = prefs(c).getStringSet("allowed", null).orEmpty()
 
@@ -61,6 +64,13 @@ fun setAllowed(c: Context, number: String, allow: Boolean) {
 }
 
 fun dialIntent(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+
+// Aparelho sem app para o intent mostra um aviso em vez de fechar o Gandalf.
+fun Activity.open(intent: Intent) = try {
+    startActivity(intent)
+} catch (e: ActivityNotFoundException) {
+    Toast.makeText(this, "Nenhum app para abrir isso", Toast.LENGTH_SHORT).show()
+}
 
 // Redesenha a tela, se estiver aberta. Serviço, receiver e tela rodam na mesma thread principal.
 var refresh: (() -> Unit)? = null
@@ -92,7 +102,11 @@ fun createChannel(c: Context) = c.getSystemService(NotificationManager::class.ja
 // O Android concede POST_NOTIFICATIONS junto com o papel de filtro de chamadas, sem perguntar.
 // Por isso o consentimento fica no app: desligado até o usuário aceitar o popup.
 fun notificationsOn(c: Context) = prefs(c).getBoolean("notify", false) &&
-    c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && !channelOff(c)
+
+// O usuário pode desligar só o canal nas configurações do sistema.
+fun channelOff(c: Context) = c.getSystemService(NotificationManager::class.java)
+    .getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
 
 fun notifyBlocked(c: Context, number: String) {
     createChannel(c)
@@ -107,12 +121,26 @@ fun notifyBlocked(c: Context, number: String) {
             .setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC) // mostra o número na tela de bloqueio
             .addAction(Notification.Action.Builder(null, "Ligar de volta",
-                PendingIntent.getActivity(c, 0, dialIntent(number), flags)).build())
+                PendingIntent.getActivity(c, 0,
+                    Intent(c, DialActivity::class.java).setData(Uri.fromParts("tel", number, null)),
+                    flags)).build())
             .addAction(Notification.Action.Builder(null, "Permitir número",
                 PendingIntent.getBroadcast(c, 0, allow, flags))
                 // Na tela de bloqueio, só o dono pode mexer na whitelist.
                 .apply { if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build())
             .build())
+}
+
+// Sem tela: remove a notificação e abre o discador. Receiver não pode abrir activity no Android 12+.
+class DialActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        intent.data?.schemeSpecificPart?.let { number ->
+            getSystemService(NotificationManager::class.java).cancel(number, 0)
+            open(dialIntent(number))
+        }
+        finish()
+    }
 }
 
 class AllowReceiver : BroadcastReceiver() {
@@ -181,7 +209,7 @@ class MainActivity : Activity() {
             .setMessage("Nos apps padrão do sistema, escolha o Gandalf como app de identificação de chamadas e spam.")
             .setNegativeButton("Agora não", null)
             .setPositiveButton("Abrir configurações") { _, _ ->
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             }
             .show()
     }
@@ -217,7 +245,7 @@ class MainActivity : Activity() {
             if (!isDestroyed) AlertDialog.Builder(this).setTitle("Versão $latest disponível")
                 .setNegativeButton("Agora não", null)
                 .setPositiveButton("Baixar") { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_PAGE)))
+                    open(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_PAGE)))
                 }
                 .show()
         }
@@ -244,8 +272,8 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Ligar", "Salvar contato",
                 if (isAllowed) "Voltar a bloquear" else "Permitir número")) { _, i ->
                 when (i) {
-                    0 -> startActivity(dialIntent(number))
-                    1 -> startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                    0 -> open(dialIntent(number))
+                    1 -> open(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
                         .putExtra(ContactsContract.Intents.Insert.PHONE, number))
                     2 -> { setAllowed(this, number, !isAllowed); render() }
                 }
@@ -276,13 +304,20 @@ class MainActivity : Activity() {
     private fun enableNotifications() {
         setNotify(true)
         if (notificationsOn(this)) return
+        // Com o canal desligado, o pedido de permissão não mostraria nada.
+        if (getSystemService(NotificationManager::class.java).areNotificationsEnabled() && channelOff(this)) {
+            open(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL))
+            return
+        }
         val permission = Manifest.permission.POST_NOTIFICATIONS
         // Depois de duas recusas o Android ignora o pedido; aí só resta a tela do sistema.
         if (Build.VERSION.SDK_INT >= 33 &&
             (shouldShowRequestPermissionRationale(permission) || !prefs(this).getBoolean("asked", false))) {
             prefs(this).edit().putBoolean("asked", true).apply()
             requestPermissions(arrayOf(permission), 2)
-        } else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        } else open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
 

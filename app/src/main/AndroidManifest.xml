@@ -18,5 +18,7 @@
             <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
         </service>
         <receiver android:name=".AllowReceiver" android:exported="false"/>
+        <activity android:name=".DialActivity" android:exported="false" android:taskAffinity=""
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay"/>
     </application>
 </manifest>
