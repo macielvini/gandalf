@@ -60,13 +60,17 @@ fun setAllowed(c: Context, number: String, allow: Boolean) {
 
 fun dialIntent(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
 
-const val CHANNEL = "blocked"
+// Redesenha a tela, se estiver aberta. Serviço, receiver e tela rodam na mesma thread principal.
+var refresh: (() -> Unit)? = null
+
+// O Android não deixa o app aumentar a importância de um canal já criado: para mudar, troque o id.
+const val CHANNEL = "blocked_alert"
 const val RELEASE_PAGE = "https://github.com/macielvini/gandalf/releases/latest"
 
-// Silenciosa por padrão: o objetivo do app é não ser interrompido. Dá para mudar nas configurações.
+// HIGH toca som e salta na tela.
 fun createChannel(c: Context) = c.getSystemService(NotificationManager::class.java)
     .createNotificationChannel(
-        NotificationChannel(CHANNEL, "Chamadas bloqueadas", NotificationManager.IMPORTANCE_LOW))
+        NotificationChannel(CHANNEL, "Chamadas bloqueadas", NotificationManager.IMPORTANCE_HIGH))
 
 // O Android concede POST_NOTIFICATIONS junto com o papel de filtro de chamadas, sem perguntar.
 // Por isso o consentimento fica no app: desligado até o usuário aceitar o popup.
@@ -84,10 +88,13 @@ fun notifyBlocked(c: Context, number: String) {
             .setContentText(display(number))
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), flags))
             .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC) // mostra o número na tela de bloqueio
             .addAction(Notification.Action.Builder(null, "Ligar de volta",
                 PendingIntent.getActivity(c, 0, dialIntent(number), flags)).build())
             .addAction(Notification.Action.Builder(null, "Permitir número",
-                PendingIntent.getBroadcast(c, 0, allow, flags)).build())
+                PendingIntent.getBroadcast(c, 0, allow, flags))
+                // Na tela de bloqueio, só o dono pode mexer na whitelist.
+                .apply { if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build())
             .build())
 }
 
@@ -96,6 +103,7 @@ class AllowReceiver : BroadcastReceiver() {
         val number = intent.data?.schemeSpecificPart ?: return
         setAllowed(c, number, true)
         c.getSystemService(NotificationManager::class.java).cancel(number, 0)
+        refresh?.invoke()
     }
 }
 
@@ -120,6 +128,7 @@ class Screener : CallScreeningService() {
             Log.e("Gandalf", "falha ao gravar histórico", e)
         }
         if (number.isNotEmpty() && notificationsOn(this)) notifyBlocked(this, number)
+        refresh?.invoke()
     }
 }
 
@@ -137,7 +146,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refresh = ::render
         render()
+    }
+
+    override fun onPause() {
+        refresh = null
+        super.onPause()
     }
 
     // O GitHub redireciona a página para .../tag/vX.Y.Z, então não precisa de API nem de JSON.
@@ -190,11 +205,10 @@ class MainActivity : Activity() {
     }
 
     private fun explainNotifications() {
-        AlertDialog.Builder(this).setTitle("Ativar notificações")
-            .setMessage("O Gandalf usa notificações só para avisar quando bloquear uma chamada, " +
-                "com botões para ligar de volta ou permitir o número. O bloqueio funciona sem elas.")
+        AlertDialog.Builder(this).setTitle("Notificar quando uma chamada é bloqueada?")
+            .setMessage("Ao receber uma chamada, o app vai enviar uma notificação, você pode retornar a chamada ou permitir o número.")
             .setNegativeButton("Agora não", null)
-            .setPositiveButton("OK") { _, _ -> enableNotifications() }
+            .setPositiveButton("Ativar") { _, _ -> enableNotifications() }
             .show()
     }
 
