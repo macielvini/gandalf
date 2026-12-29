@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background>
+        <color android:color="#FF4155"/>
+    </background>
+    <foreground>
+        <!-- Em %, para acompanhar qualquer tamanho de ícone. Desce a figura para não cortar o chapéu. -->
+        <inset android:drawable="@drawable/ic_gandalf"
+            android:insetLeft="11.67%" android:insetRight="11.67%"
+            android:insetTop="19.35%" android:insetBottom="3.99%"/>
+    </foreground>
+</adaptive-icon>
