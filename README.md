@@ -21,10 +21,6 @@ No computer needed:
 3. Tap **Install**. Play Protect may show a warning, since the app is not on the Play Store.
 4. Open Gandalf and accept it as your caller ID and spam app. The screen should show "Bloqueio ativo" (blocking active). If you declined, tap **Ativar bloqueio**.
 
-## Update
-
-When the app says a new version is available, tap **Baixar**, download the `.apk` and open it. It installs over the current one and keeps your history.
-
 ## Exclude it from battery saving
 
 Some phones restrict background apps, which can let unknown calls ring. If that happens, exclude Gandalf from battery optimization. Menu names vary between Android versions.
@@ -51,16 +47,3 @@ Some phones restrict background apps, which can let unknown calls ring. If that 
 - Settings > Battery > App launch > Gandalf > **Manage manually**, with all three options on.
 
 For other brands, see [dontkillmyapp.com](https://dontkillmyapp.com).
-
-## Development
-
-```sh
-./gradlew lintDebug testDebugUnitTest assembleDebug
-```
-
-Rules the code relies on:
-
-- Never request `READ_CONTACTS`: the app would start blocking your contacts too.
-- In `onScreenCall`, respond to the call before saving or notifying, so a failure there cannot stop the block.
-- Never log phone numbers.
-- Android does not let an app change the importance of an existing notification channel: to change it, use a new channel id.
