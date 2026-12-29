@@ -4,7 +4,6 @@
         <color android:color="#FF4155"/>
     </background>
     <foreground>
-        <!-- Em %, para acompanhar qualquer tamanho de ícone. Desce a figura para não cortar o chapéu. -->
         <inset android:drawable="@drawable/ic_gandalf"
             android:insetLeft="11.67%" android:insetRight="11.67%"
             android:insetTop="19.35%" android:insetBottom="3.99%"/>
