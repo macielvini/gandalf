@@ -3,7 +3,11 @@
 Gandalf is an Android call blocker that rejects incoming calls from numbers that are not in your contacts.
 
 - No contacts permission: Android only hands the app calls from unknown numbers.
-- Keeps a local history of blocked calls; tap an entry to open the dialer.
+- Keeps a local history of blocked calls; tap an entry to call back, save the contact or allow the number.
+- Can be paused for 1, 8 or 24 hours, or until you turn it back on.
+- Optional notification for each blocked call (off by default), with buttons to call back or allow the number. It needs the notification permission.
+- When opened, checks GitHub for a new version and offers to download it. This is the only use of internet access.
+- Hidden numbers still ring: Android does not hand them to the app.
 - Outgoing calls are not affected.
 
 Requires Android 10 or later.
@@ -16,6 +20,10 @@ No computer needed:
 2. Open the file and, if asked, allow your browser to install unknown apps.
 3. Tap **Install**. Play Protect may show a warning, since the app is not on the Play Store.
 4. Open Gandalf and accept it as your caller ID and spam app. The screen should show "Bloqueio ativo" (blocking active).
+
+## Update
+
+When the app says a new version is available, tap **Baixar**, download the `.apk` and open it. It installs over the current one and keeps your history.
 
 ## Exclude it from battery saving
 

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Sem permissões: pedir READ_CONTACTS faria o app bloquear também os contatos. -->
+    <!-- Não pedir READ_CONTACTS: faria o app bloquear também os contatos. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- INTERNET: só para checar se há versão nova no GitHub. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="Gandalf" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
@@ -14,5 +17,6 @@
             android:permission="android.permission.BIND_SCREENING_SERVICE">
             <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
         </service>
+        <receiver android:name=".AllowReceiver" android:exported="false"/>
     </application>
 </manifest>
