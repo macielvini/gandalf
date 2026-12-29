@@ -29,7 +29,6 @@ import android.widget.Toast
 
 fun dialIntent(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
 
-// Aparelho sem app para o intent mostra um aviso em vez de fechar o Gandalf.
 fun Activity.open(intent: Intent) = try {
     startActivity(intent)
 } catch (e: ActivityNotFoundException) {
@@ -39,7 +38,6 @@ fun Activity.open(intent: Intent) = try {
 const val HISTORY_SHOWN = 500
 
 class MainScreen(private val activity: Activity) {
-    // As views são montadas uma vez; render() só troca os dados, para a lista não voltar ao topo.
     private lateinit var status: TextView
     private lateinit var activate: Button
     private val rows = mutableListOf<Map<String, String>>()
@@ -49,9 +47,9 @@ class MainScreen(private val activity: Activity) {
     private lateinit var allowedItems: ArrayAdapter<String>
 
     fun create(firstStart: Boolean) {
-        createChannel(activity) // precisa existir para a tela de notificações do sistema permitir ativar
+        createChannel(activity)
         buildScreen()
-        if (!firstStart) return // girar a tela não repete a checagem nem o pedido
+        if (!firstStart) return
         checkUpdate(activity)
         if (!isActive()) requestRole(ROLE_ON_OPEN)
     }
@@ -72,7 +70,6 @@ class MainScreen(private val activity: Activity) {
         activity.getSystemService(RoleManager::class.java)
             .createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), code)
 
-    // Depois de recusas seguidas o Android ignora o pedido; aí só resta a tela do sistema.
     fun onResult(requestCode: Int, resultCode: Int) {
         if (requestCode != ROLE_ON_BUTTON || resultCode == Activity.RESULT_OK) return
         AlertDialog.Builder(activity).setTitle("Bloqueio não ativado")
@@ -100,8 +97,8 @@ class MainScreen(private val activity: Activity) {
 
     private fun chooseAction(number: String) {
         if (number.isEmpty()) return
-        val isAllowed = normalize(number) in allowed(activity)
-        AlertDialog.Builder(activity).setTitle(display(number))
+        val isAllowed = toE164(number) in allowed(activity)
+        AlertDialog.Builder(activity).setTitle(formatForDisplay(number))
             .setItems(arrayOf("Ligar", "Salvar contato",
                 if (isAllowed) "Voltar a bloquear" else "Permitir número")) { _, i ->
                 when (i) {
@@ -137,7 +134,6 @@ class MainScreen(private val activity: Activity) {
     private fun enableNotifications() {
         setNotify(true)
         if (notificationsOn(activity)) return
-        // Com o canal desligado, o pedido de permissão não mostraria nada.
         if (activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && channelOff(activity)) {
             activity.open(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
@@ -145,7 +141,6 @@ class MainScreen(private val activity: Activity) {
             return
         }
         val permission = Manifest.permission.POST_NOTIFICATIONS
-        // Depois de duas recusas o Android ignora o pedido; aí só resta a tela do sistema.
         if (Build.VERSION.SDK_INT >= 33 &&
             (activity.shouldShowRequestPermissionRationale(permission) || !prefs(activity).getBoolean("asked", false))) {
             prefs(activity).edit().putBoolean("asked", true).apply()
@@ -156,7 +151,6 @@ class MainScreen(private val activity: Activity) {
 
     fun prepareMenu(menu: Menu): Boolean {
         menu.clear()
-        // O título vira a descrição do ícone (leitor de tela e toque longo).
         fun button(title: String, icon: Int, onClick: () -> Unit) {
             menu.add(title).setIcon(icon).setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener { onClick(); true }
@@ -203,7 +197,8 @@ class MainScreen(private val activity: Activity) {
         val blockedList = numberList(blockedItems, blockedNumbers, "Nenhuma chamada bloqueada.")
         val whitelist = numberList(allowedItems, allowedNumbers,
             "Nenhum número permitido. Toque em um número bloqueado para permitir.")
-        val tabs = TabHost(activity, null).apply { // só este construtor carrega o layout padrão das abas
+        val attributesForDefaultTabLayout = null
+        val tabs = TabHost(activity, attributesForDefaultTabLayout).apply {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TabWidget(context).apply { id = android.R.id.tabs })
@@ -244,16 +239,16 @@ class MainScreen(private val activity: Activity) {
         rows.clear()
         rows.addAll(shown.map { (time, number) ->
             mapOf(
-                "number" to display(number),
+                "number" to formatForDisplay(number),
                 "date" to DateUtils.formatDateTime(activity, time,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME) +
-                    if (normalize(number) in allowed) " · permitido" else "")
+                    if (toE164(number) in allowed) " · permitido" else "")
         })
         blockedItems.notifyDataSetChanged()
         allowedNumbers.clear()
         allowedNumbers.addAll(allowed.sorted())
         allowedItems.clear()
-        allowedItems.addAll(allowedNumbers.map(::display))
+        allowedItems.addAll(allowedNumbers.map(::formatForDisplay))
     }
 
     private companion object {

@@ -10,7 +10,6 @@ import kotlin.concurrent.thread
 
 const val RELEASE_PAGE = "https://github.com/macielvini/gandalf/releases/latest"
 
-// Compara parte a parte como número; versão em formato inválido nunca é "mais nova".
 fun isNewer(latest: String, current: String): Boolean {
     fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: -1 }
     val new = parts(latest)
@@ -23,8 +22,6 @@ fun isNewer(latest: String, current: String): Boolean {
     return false
 }
 
-// O GitHub redireciona a página para .../tag/vX.Y.Z, então não precisa de API nem de JSON.
-// Sem rede, não faz nada.
 fun checkUpdate(activity: Activity) = thread {
     val latest = runCatching {
         val connection = URL(RELEASE_PAGE).openConnection() as HttpURLConnection

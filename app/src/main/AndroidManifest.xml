@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Não pedir READ_CONTACTS: faria o app bloquear também os contatos. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- INTERNET: só para checar se há versão nova no GitHub. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="Gandalf" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

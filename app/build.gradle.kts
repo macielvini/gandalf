@@ -12,7 +12,6 @@ android {
         versionCode = 2
         versionName = "1.0.1"
     }
-    // Chave e senha ficam em ~/.gradle/gradle.properties; sem elas, o release sai sem assinatura.
     providers.gradleProperty("gandalf.keystore").orNull?.let { path ->
         val release = signingConfigs.create("release") {
             storeFile = file(path)

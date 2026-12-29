@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 
-// Só liga o ciclo de vida à tela; a lógica fica em MainScreen.
 class MainActivity : Activity() {
     private val screen = MainScreen(this)
 
