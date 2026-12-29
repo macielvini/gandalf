@@ -9,8 +9,8 @@ android {
         applicationId = "dev.vini.gandalf"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
     // Chave e senha ficam em ~/.gradle/gradle.properties; sem elas, o release sai sem assinatura.
     providers.gradleProperty("gandalf.keystore").orNull?.let { path ->
