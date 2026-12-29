@@ -2,7 +2,7 @@
 
 Complementa o `PLANO.md` (v1, instalada e funcionando no Galaxy S25 Ultra, Android 17). Ambiente, comandos de build e instalação são os mesmos.
 
-**Status em 2026-12-29:** planejada, nada implementado.
+**Status em 2026-12-29:** implementada, compilada e instalada por cima da v1 (função de filtro mantida). Faltam os testes da fase 3 e conferir a tela e o ícone no aparelho.
 
 ## O que entra
 
@@ -29,18 +29,18 @@ Complementa o `PLANO.md` (v1, instalada e funcionando no Galaxy S25 Ultra, Andro
 
 O projeto não está no git; a v1 funcionando não tem cópia.
 
-- [ ] Esperar a outra sessão terminar a v1.
-- [ ] `.gitignore` com `.gradle/`, `.kotlin/`, `build/`, `local.properties`.
-- [ ] `git init` e commit da v1.
+- [x] Esperar a outra sessão terminar a v1.
+- [x] `.gitignore` com `.gradle/`, `.kotlin/`, `build/`, `local.properties`.
+- [x] `git init` e commit da v1.
 
 ## Fase 1: histórico
 
-- [ ] Gravar em `Screener.onScreenCall`, depois de `respondToCall`.
-- [ ] Trocar o `TextView` da `MainActivity` por uma linha de status e `ListView`, com a mais recente no topo.
-- [ ] Tocar no item abre o discador com `ACTION_DIAL` (não precisa de permissão e não liga sozinho).
-- [ ] Tema `@android:style/Theme.DeviceDefault.DayNight` e `fitsSystemWindows`, para seguir o modo escuro e não ficar sob a barra de status.
+- [x] Gravar em `Screener.onScreenCall`, depois de `respondToCall`.
+- [x] Trocar o `TextView` da `MainActivity` por uma linha de status e `ListView`, com a mais recente no topo.
+- [x] Tocar no item abre o discador com `ACTION_DIAL` (não precisa de permissão e não liga sozinho).
+- [x] Tema `@android:style/Theme.DeviceDefault.DayNight` e `fitsSystemWindows`, para seguir o modo escuro e não ficar sob a barra de status.
 
-Código de partida (ainda não compilado):
+Código de partida (versão final em `Gandalf.kt`):
 
 ```kotlin
 // ponytail: arquivo texto lido inteiro; trocar por SQLite se um dia precisar de busca
@@ -79,14 +79,14 @@ Linha de status: "Bloqueio ativo · 12 bloqueadas" ou "Bloqueio inativo". Sem bo
 ## Fase 2: ícone
 
 - [x] Imagem escolhida e preparada: cantos brancos viraram transparentes, fundo `#FF4155`, figura reposicionada para o recorte do Android não cortar o chapéu. Recursos validados com `aapt2`.
-- [ ] Mover para o app: `mkdir -p app/src/main/res && mv icone/res/* app/src/main/res/ && rm -r icone`.
-- [ ] Adicionar `android:icon="@mipmap/ic_launcher"` à tag `<application>` do manifesto.
+- [x] Mover para o app: `mkdir -p app/src/main/res && mv icone/res/* app/src/main/res/ && rm -r icone`.
+- [x] Adicionar `android:icon="@mipmap/ic_launcher"` à tag `<application>` do manifesto.
 
 **Pronto quando:** o ícone aparecer inteiro na tela inicial do celular.
 
 ## Fase 3: instalar e testar
 
-- [ ] `assembleDebug` e `adb install -r` (sem desinstalar a v1).
+- [x] `assembleDebug` e `adb install -r` (sem desinstalar a v1).
 
 | Cenário | Esperado | Resultado |
 |---|---|---|
