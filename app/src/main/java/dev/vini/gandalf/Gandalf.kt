@@ -23,7 +23,9 @@ import android.text.format.DateUtils
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListAdapter
@@ -66,6 +68,21 @@ var refresh: (() -> Unit)? = null
 // O Android não deixa o app aumentar a importância de um canal já criado: para mudar, troque o id.
 const val CHANNEL = "blocked_alert"
 const val RELEASE_PAGE = "https://github.com/macielvini/gandalf/releases/latest"
+
+// Compara parte a parte como número; versão em formato inválido nunca é "mais nova".
+fun isNewer(latest: String, current: String): Boolean {
+    fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: -1 }
+    val new = parts(latest)
+    val old = parts(current)
+    if (-1 in new || -1 in old) return false
+    for (i in 0 until maxOf(new.size, old.size)) {
+        val diff = new.getOrElse(i) { 0 }.compareTo(old.getOrElse(i) { 0 })
+        if (diff != 0) return diff > 0
+    }
+    return false
+}
+
+const val HISTORY_SHOWN = 500
 
 // HIGH toca som e salta na tela.
 fun createChannel(c: Context) = c.getSystemService(NotificationManager::class.java)
@@ -133,15 +150,40 @@ class Screener : CallScreeningService() {
 }
 
 class MainActivity : Activity() {
-    private var tab = 0 // render() recria a tela; guarda a aba aberta
+    // As views são montadas uma vez; render() só troca os dados, para a lista não voltar ao topo.
+    private lateinit var status: TextView
+    private lateinit var activate: Button
+    private val rows = mutableListOf<Map<String, String>>()
+    private val blockedNumbers = mutableListOf<String>()
+    private val allowedNumbers = mutableListOf<String>()
+    private lateinit var blockedItems: SimpleAdapter
+    private lateinit var allowedItems: ArrayAdapter<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        checkUpdate()
         createChannel(this) // precisa existir para a tela de notificações do sistema permitir ativar
-        val rm = getSystemService(RoleManager::class.java)
-        if (!rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING))
-            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 1)
+        buildScreen()
+        if (savedInstanceState != null) return // girar a tela não repete a checagem nem o pedido
+        checkUpdate()
+        if (!isActive()) requestRole(ROLE_ON_OPEN)
+    }
+
+    private fun isActive() =
+        getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+
+    private fun requestRole(code: Int) = startActivityForResult(getSystemService(RoleManager::class.java)
+        .createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), code)
+
+    // Depois de recusas seguidas o Android ignora o pedido; aí só resta a tela do sistema.
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != ROLE_ON_BUTTON || resultCode == RESULT_OK) return
+        AlertDialog.Builder(this).setTitle("Bloqueio não ativado")
+            .setMessage("Nos apps padrão do sistema, escolha o Gandalf como app de identificação de chamadas e spam.")
+            .setNegativeButton("Agora não", null)
+            .setPositiveButton("Abrir configurações") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+            .show()
     }
 
     override fun onResume() {
@@ -160,11 +202,17 @@ class MainActivity : Activity() {
     private fun checkUpdate() = thread {
         val latest = runCatching {
             val connection = URL(RELEASE_PAGE).openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = false
-            connection.getHeaderField("Location")?.substringAfterLast("/v", "")
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.getHeaderField("Location")?.substringAfterLast("/v", "")
+            } finally {
+                connection.disconnect()
+            }
         }.getOrNull()
-        if (latest.isNullOrEmpty() || latest == packageManager.getPackageInfo(packageName, 0).versionName)
-            return@thread
+        val current = packageManager.getPackageInfo(packageName, 0).versionName
+        if (latest == null || current == null || !isNewer(latest, current)) return@thread
         runOnUiThread {
             if (!isDestroyed) AlertDialog.Builder(this).setTitle("Versão $latest disponível")
                 .setNegativeButton("Agora não", null)
@@ -204,6 +252,14 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun confirmClear() {
+        AlertDialog.Builder(this).setTitle("Limpar histórico?")
+            .setMessage("Todos os registros de chamadas bloqueadas serão apagados.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Limpar") { _, _ -> history(this).delete(); render() }
+            .show()
+    }
+
     private fun explainNotifications() {
         AlertDialog.Builder(this).setTitle("Notificar quando uma chamada é bloqueada?")
             .setMessage("Ao receber uma chamada, o app vai enviar uma notificação, você pode retornar a chamada ou permitir o número.")
@@ -237,11 +293,15 @@ class MainActivity : Activity() {
             menu.add(title).setIcon(icon).setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener { onClick(); true }
         }
-        if (System.currentTimeMillis() < pausedUntil(this))
-            button("Reativar bloqueio", R.drawable.ic_play) { setPausedUntil(0) }
-        else button("Pausar bloqueio", R.drawable.ic_pause) { choosePause() }
+        if (isActive()) {
+            if (System.currentTimeMillis() < pausedUntil(this))
+                button("Reativar bloqueio", R.drawable.ic_play) { setPausedUntil(0) }
+            else button("Pausar bloqueio", R.drawable.ic_pause) { choosePause() }
+        }
         if (notificationsOn(this)) button("Desativar notificações", R.drawable.ic_bell) { setNotify(false) }
         else button("Ativar notificações", R.drawable.ic_bell_off) { explainNotifications() }
+        if (history(this).length() > 0)
+            menu.add("Limpar histórico").setOnMenuItemClickListener { confirmClear(); true }
         return true
     }
 
@@ -259,44 +319,22 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun render() {
-        invalidateOptionsMenu()
-        val on = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-        val file = history(this)
-        val calls = (if (file.exists()) file.readLines() else emptyList()).asReversed().mapNotNull {
-            val (time, number) = it.split('\t').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
-            (time.toLongOrNull() ?: return@mapNotNull null) to number
-        }
-        val until = pausedUntil(this)
-        val paused = System.currentTimeMillis() < until
-        val allowed = allowed(this)
-        val rows = calls.map { (time, number) ->
-            mapOf(
-                "number" to display(number),
-                "date" to DateUtils.formatDateTime(this, time,
-                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME) +
-                    if (normalize(number) in allowed) " · permitido" else "")
-        }
-        val status = TextView(this).apply {
+    private fun buildScreen() {
+        status = TextView(this).apply {
             textSize = 20f
             val pad = (16 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
-            text = when {
-                !on -> "Bloqueio inativo"
-                !paused -> "Bloqueio ativo · ${calls.size} bloqueadas"
-                until == Long.MAX_VALUE -> "Bloqueio pausado"
-                else -> "Bloqueio pausado até " + DateUtils.formatDateTime(this@MainActivity, until,
-                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
-            }
         }
-        val blockedList = numberList(
-            SimpleAdapter(this, rows, android.R.layout.simple_list_item_2,
-                arrayOf("number", "date"), intArrayOf(android.R.id.text1, android.R.id.text2)),
-            calls.map { it.second }, "Nenhuma chamada bloqueada.")
-        val allowedNumbers = allowed.sorted()
-        val whitelist = numberList(
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, allowedNumbers.map(::display)),
-            allowedNumbers, "Nenhum número permitido. Toque em um número bloqueado para permitir.")
+        activate = Button(this).apply {
+            text = "Ativar bloqueio"
+            setOnClickListener { requestRole(ROLE_ON_BUTTON) }
+        }
+        blockedItems = SimpleAdapter(this, rows, android.R.layout.simple_list_item_2,
+            arrayOf("number", "date"), intArrayOf(android.R.id.text1, android.R.id.text2))
+        allowedItems = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf<String>())
+        val blockedList = numberList(blockedItems, blockedNumbers, "Nenhuma chamada bloqueada.")
+        val whitelist = numberList(allowedItems, allowedNumbers,
+            "Nenhum número permitido. Toque em um número bloqueado para permitir.")
         val tabs = TabHost(this, null).apply { // só este construtor carrega o layout padrão das abas
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -306,14 +344,55 @@ class MainActivity : Activity() {
             setup()
             addTab(newTabSpec("blocked").setIndicator("Bloqueados").setContent { blockedList })
             addTab(newTabSpec("allowed").setIndicator("Whitelist").setContent { whitelist })
-            currentTab = tab
-            setOnTabChangedListener { tab = currentTab }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             addView(status)
+            addView(activate)
             addView(tabs)
         })
+    }
+
+    private fun render() {
+        invalidateOptionsMenu()
+        val on = isActive()
+        val file = history(this)
+        val calls = (if (file.exists()) file.readLines() else emptyList()).asReversed().mapNotNull {
+            val (time, number) = it.split('\t').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
+            (time.toLongOrNull() ?: return@mapNotNull null) to number
+        }
+        val until = pausedUntil(this)
+        val paused = System.currentTimeMillis() < until
+        val allowed = allowed(this)
+        val shown = calls.take(HISTORY_SHOWN)
+        status.text = when {
+            !on -> "Bloqueio inativo"
+            !paused -> "Bloqueio ativo · ${calls.size} bloqueadas"
+            until == Long.MAX_VALUE -> "Bloqueio pausado"
+            else -> "Bloqueio pausado até " + DateUtils.formatDateTime(this, until,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        }
+        activate.visibility = if (on) View.GONE else View.VISIBLE
+        blockedNumbers.clear()
+        blockedNumbers.addAll(shown.map { it.second })
+        rows.clear()
+        rows.addAll(shown.map { (time, number) ->
+            mapOf(
+                "number" to display(number),
+                "date" to DateUtils.formatDateTime(this, time,
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME) +
+                    if (normalize(number) in allowed) " · permitido" else "")
+        })
+        blockedItems.notifyDataSetChanged()
+        allowedNumbers.clear()
+        allowedNumbers.addAll(allowed.sorted())
+        allowedItems.clear()
+        allowedItems.addAll(allowedNumbers.map(::display))
+    }
+
+    private companion object {
+        const val ROLE_ON_OPEN = 1
+        const val ROLE_ON_BUTTON = 3
     }
 }
