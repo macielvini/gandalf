@@ -94,6 +94,16 @@ fun isNewer(latest: String, current: String): Boolean {
 
 const val HISTORY_SHOWN = 500
 
+// Recebe o número já normalizado.
+fun shouldBlock(incoming: Boolean, now: Long, pausedUntil: Long, number: String, allowed: Set<String>) =
+    incoming && now >= pausedUntil && number !in allowed
+
+// Linhas "horário<TAB>número", da mais nova para a mais antiga; linhas quebradas são ignoradas.
+fun parseHistory(lines: List<String>): List<Pair<Long, String>> = lines.asReversed().mapNotNull {
+    val (time, number) = it.split('\t').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
+    (time.toLongOrNull() ?: return@mapNotNull null) to number
+}
+
 // HIGH toca som e salta na tela.
 fun createChannel(c: Context) = c.getSystemService(NotificationManager::class.java)
     .createNotificationChannel(
@@ -156,9 +166,8 @@ class Screener : CallScreeningService() {
     override fun onScreenCall(call: Call.Details) {
         // Sem READ_CONTACTS, o Android só repassa chamadas de quem não está nos contatos.
         val number = call.handle?.schemeSpecificPart.orEmpty()
-        val block = call.callDirection == Call.Details.DIRECTION_INCOMING
-            && System.currentTimeMillis() >= pausedUntil(this)
-            && normalize(number) !in allowed(this)
+        val block = shouldBlock(call.callDirection == Call.Details.DIRECTION_INCOMING,
+            System.currentTimeMillis(), pausedUntil(this), normalize(number), allowed(this))
         respondToCall(call, CallResponse.Builder()
             .setDisallowCall(block)
             .setRejectCall(block)
@@ -393,10 +402,7 @@ class MainActivity : Activity() {
         invalidateOptionsMenu()
         val on = isActive()
         val file = history(this)
-        val calls = (if (file.exists()) file.readLines() else emptyList()).asReversed().mapNotNull {
-            val (time, number) = it.split('\t').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
-            (time.toLongOrNull() ?: return@mapNotNull null) to number
-        }
+        val calls = parseHistory(if (file.exists()) file.readLines() else emptyList())
         val until = pausedUntil(this)
         val paused = System.currentTimeMillis() < until
         val allowed = allowed(this)

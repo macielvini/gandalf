@@ -23,3 +23,7 @@ android {
         buildTypes.getByName("release").signingConfig = release
     }
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
