@@ -7,3 +7,30 @@ Gandalf is an Android call blocker that rejects incoming calls from numbers that
 - Outgoing calls are not affected.
 
 Requires Android 10 or later.
+
+## Exclude it from battery saving
+
+Some phones restrict background apps, which can let unknown calls ring. If that happens, exclude Gandalf from battery optimization. Menu names vary between Android versions.
+
+**Samsung (One UI)**
+
+1. Settings > Apps > Gandalf > Battery > **Unrestricted**.
+2. Settings > Battery > Background usage limits > **Never auto sleeping apps** > add Gandalf. On some versions, Battery is under "Battery and device care".
+
+**Pixel, Motorola and stock Android**
+
+- Settings > Apps > Gandalf > App battery usage > **Unrestricted**.
+
+**Xiaomi, Redmi and POCO**
+
+- Settings > Apps > Manage apps > Gandalf > Battery saver > **No restrictions**, and turn on **Autostart**.
+
+**OnePlus, Oppo and Realme**
+
+- Settings > Apps > Gandalf > Battery usage > **Allow background activity** (and **Allow auto launch**, if shown).
+
+**Huawei and Honor**
+
+- Settings > Battery > App launch > Gandalf > **Manage manually**, with all three options on.
+
+For other brands, see [dontkillmyapp.com](https://dontkillmyapp.com).
