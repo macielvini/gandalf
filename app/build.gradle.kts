@@ -9,8 +9,8 @@ android {
         applicationId = "dev.vini.gandalf"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
     providers.gradleProperty("gandalf.keystore").orNull?.let { path ->
         val release = signingConfigs.create("release") {
