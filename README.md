@@ -8,6 +8,15 @@ Gandalf is an Android call blocker that rejects incoming calls from numbers that
 
 Requires Android 10 or later.
 
+## Install
+
+No computer needed:
+
+1. On your phone, download the `.apk` from the [latest release](https://github.com/macielvini/gandalf/releases/latest).
+2. Open the file and, if asked, allow your browser to install unknown apps.
+3. Tap **Install**. Play Protect may show a warning, since the app is not on the Play Store.
+4. Open Gandalf and accept it as your caller ID and spam app. The screen should show "Bloqueio ativo" (blocking active).
+
 ## Exclude it from battery saving
 
 Some phones restrict background apps, which can let unknown calls ring. If that happens, exclude Gandalf from battery optimization. Menu names vary between Android versions.
